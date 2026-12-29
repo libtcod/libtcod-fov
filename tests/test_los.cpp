@@ -2,8 +2,11 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_all.hpp>
+#include <climits>
+#include <cstdint>
 #include <vector>
 
+#include "libtcod-fov/bresenham.h"
 #include "libtcod-fov/bresenham.hpp"
 #include "libtcod-fov/dda.h"
 
@@ -61,6 +64,52 @@ TEST_CASE("TCODFOV_line_step_mt") {
   const std::vector<std::array<int, 2>> EXPECTED2 = {
       {11, 3}, {10, 3}, {9, 2}, {8, 2}, {7, 2}, {6, 2}, {5, 1}, {4, 1}, {3, 1}, {2, 1}, {1, 0}, {0, 0}};
   REQUIRE(generate_line({11, 3}, {0, 0}) == EXPECTED2);
+}
+
+TEST_CASE("TCODFOV_bresenham_compute") {
+  std::array<int, 8> xy{};
+  SECTION("The returned length is independent of the buffer size") {
+    CHECK(TCODFOV_bresenham_compute(2, 5, 4, 5, 0, 0, nullptr) == 3);
+    CHECK(TCODFOV_bresenham_compute(2, 5, 4, 5, 1, 3, xy.data()) == 2);
+    CHECK(xy == std::array<int, 8>{3, 5, 4, 5, 5, 5, 0, 0});
+    CHECK(TCODFOV_bresenham_compute(2, 5, 4, 5, 4, 1, xy.data()) == 0);
+    CHECK(xy[0] == 6);
+    CHECK(xy[1] == 5);
+  }
+  SECTION("Offsets retain the same tie breaking as the step API") {
+    for (int x = -4; x <= 4; ++x) {
+      for (int y = -4; y <= 4; ++y) {
+        const auto line = generate_line({1, -2}, {1 + x, -2 + y});
+        for (size_t i = 0; i < line.size(); ++i) {
+          CAPTURE(x, y, i);
+          const auto remaining = static_cast<ptrdiff_t>(line.size() - i);
+          CHECK(TCODFOV_bresenham_compute(1, -2, 1 + x, -2 + y, i, 1, xy.data()) == remaining);
+          CHECK(xy[0] == line[i][0]);
+          CHECK(xy[1] == line[i][1]);
+        }
+      }
+    }
+  }
+  SECTION("A steep descending line continues in the same phase beyond its endpoint") {
+    CHECK(TCODFOV_bresenham_compute(4, 6, 2, 2, 3, 4, xy.data()) == 2);
+    CHECK(xy == std::array<int, 8>{3, 3, 2, 2, 2, 1, 1, 0});
+  }
+  SECTION("Large offsets skip directly to the requested point") {
+    CHECK(TCODFOV_bresenham_compute(INT_MIN, 0, 0, 1, INT_MAX, 2, xy.data()) == 2);
+    CHECK(xy == std::array<int, 8>{-1, 1, 0, 1, 0, 0, 0, 0});
+  }
+  SECTION("Coincident endpoints repeat") {
+    CHECK(TCODFOV_bresenham_compute(-1, 3, -1, 3, 0, 2, xy.data()) == 1);
+    CHECK(xy == std::array<int, 8>{-1, 3, -1, 3, 0, 0, 0, 0});
+  }
+  SECTION("Invalid slices leave the output unchanged") {
+    CHECK(TCODFOV_bresenham_compute(0, 0, 1, 0, -1, 1, xy.data()) < 0);
+    CHECK(TCODFOV_bresenham_compute(0, 0, 1, 0, 0, -1, xy.data()) < 0);
+    CHECK(TCODFOV_bresenham_compute(0, INT_MAX - 1, 2, INT_MAX, 2, 3, xy.data()) < 0);
+    CHECK(TCODFOV_bresenham_compute(INT_MIN + 1, 0, INT_MIN, 0, 0, 3, xy.data()) < 0);
+    CHECK(TCODFOV_bresenham_compute(0, 0, 1, 1, PTRDIFF_MAX, 2, xy.data()) < 0);
+    CHECK(xy == std::array<int, 8>{});
+  }
 }
 
 TEST_CASE("TCODFOV_dda_compute") {

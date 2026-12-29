@@ -34,6 +34,7 @@
 #define TCODFOV_BRESENHAM_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "config.h"
 
@@ -73,6 +74,24 @@ typedef struct TCODFOV_bresenham_data_t {
 TCODFOV_PUBLIC void TCODFOV_line_init_mt(int xFrom, int yFrom, int xTo, int yTo, TCODFOV_bresenham_data_t* data);
 TCODFOV_PUBLIC bool TCODFOV_line_step_mt(
     int* __restrict xCur, int* __restrict yCur, TCODFOV_bresenham_data_t* __restrict data);
+
+/// @brief Write a slice of a Bresenham line as interleaved x,y coordinates.
+///
+/// Index zero is the starting point. A short buffer truncates the line. A longer
+/// buffer continues past the endpoint, repeating the point if the endpoints coincide.
+/// @param begin_x Starting X coordinate.
+/// @param begin_y Starting Y coordinate.
+/// @param end_x Target X coordinate.
+/// @param end_y Target Y coordinate.
+/// @param start Zero-based index of the first point to write.
+/// @param out_n Number of points to write, independent of the return value.
+/// @param out_xy Space for 2 * out_n integers, or NULL to query the length.
+/// @return Points from start through the endpoint inclusive, or zero beyond it.
+///     Negative counts or offsets, an unrepresentable length, or out-of-range
+///     output coordinates return a negative error code without writing.
+/// @versionadded{Unreleased}
+TCODFOV_PUBLIC ptrdiff_t TCODFOV_bresenham_compute(
+    int begin_x, int begin_y, int end_x, int end_y, ptrdiff_t start, ptrdiff_t out_n, int* __restrict out_xy);
 
 #ifdef __cplusplus
 }  // extern "C"
