@@ -77,8 +77,32 @@ TCODFOV_PUBLIC bool TCODFOV_line_step_mt(
 
 /// @brief Write a slice of a Bresenham line as interleaved x,y coordinates.
 ///
-/// Index zero is the starting point. A short buffer truncates the line. A longer
-/// buffer continues past the endpoint, repeating the point if the endpoints coincide.
+/// Most callers use `start = 0` to include `{begin_x, begin_y}` at index zero,
+/// or `start = 1` to skip it. Larger values skip more points.
+/// If `out_xy` is not NULL, exactly `out_n` points are written on success.
+/// A short buffer truncates the line. A longer buffer continues past the endpoint,
+/// repeating the point if the endpoints coincide.
+///
+/// @code{.c}
+/// #include <libtcod-fov/bresenham.h>
+/// #include <stdio.h>
+/// #include <stdlib.h>
+///
+/// int main(void) {
+///   // Skip (0, 0) and print the ten points through (5, 10).
+///   const ptrdiff_t length = TCODFOV_bresenham_compute(0, 0, 5, 10, 1, 0, NULL);
+///   if (length <= 0) return EXIT_FAILURE;
+///   int* xy = malloc((size_t)length * 2 * sizeof(*xy));
+///   if (!xy) return EXIT_FAILURE;
+///   TCODFOV_bresenham_compute(0, 0, 5, 10, 1, length, xy);
+///   for (ptrdiff_t i = 0; i < length; ++i) {
+///     printf("%d, %d\n", xy[2 * i], xy[2 * i + 1]);
+///   }
+///   free(xy);
+///   return EXIT_SUCCESS;
+/// }
+/// @endcode
+///
 /// @param begin_x Starting X coordinate.
 /// @param begin_y Starting Y coordinate.
 /// @param end_x Target X coordinate.
@@ -86,9 +110,10 @@ TCODFOV_PUBLIC bool TCODFOV_line_step_mt(
 /// @param start Zero-based index of the first point to write.
 /// @param out_n Number of points to write, independent of the return value.
 /// @param out_xy Space for 2 * out_n integers, or NULL to query the length.
-/// @return Points from start through the endpoint inclusive, or zero beyond it.
-///     Negative counts or offsets, an unrepresentable length, or out-of-range
-///     output coordinates return a negative error code without writing.
+/// @return The number of points from `start` through `{end_x, end_y}`, including
+///     the endpoint regardless of `out_n`. Returns zero if `start` is past the endpoint.
+///     A negative `start` or `out_n`, an unrepresentable length, or an out-of-range
+///     output coordinate returns a negative error code and leaves `out_xy` unchanged.
 /// @versionadded{Unreleased}
 TCODFOV_PUBLIC ptrdiff_t TCODFOV_bresenham_compute(
     int begin_x, int begin_y, int end_x, int end_y, ptrdiff_t start, ptrdiff_t out_n, int* __restrict out_xy);
