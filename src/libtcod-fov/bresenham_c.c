@@ -29,7 +29,61 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  */
+#include <limits.h>
+#include <stdint.h>
+
 #include "bresenham.h"
+#include "error.h"
+#include "utility.h"
+
+ptrdiff_t TCODFOV_bresenham_compute(
+    int begin_x, int begin_y, int end_x, int end_y, ptrdiff_t start, ptrdiff_t out_n, int* __restrict out_xy) {
+  if (start < 0 || out_n < 0) return TCODFOV_set_error("Negative Bresenham offset or count.");
+  const int64_t dx = (int64_t)end_x - begin_x;
+  const int64_t dy = (int64_t)end_y - begin_y;
+  const int64_t major = TCODFOV_MAX(TCODFOV_ABS(dx), TCODFOV_ABS(dy));
+  const int64_t minor = TCODFOV_MIN(TCODFOV_ABS(dx), TCODFOV_ABS(dy));
+  const int64_t length = TCODFOV_MAX(major + 1 - start, 0);
+  if (length > PTRDIFF_MAX) return TCODFOV_set_error("Bresenham length exceeds PTRDIFF_MAX.");
+  if (!out_xy || !out_n) return (ptrdiff_t)length;
+  if (!major) {
+    for (ptrdiff_t i = 0; i < out_n; ++i) {
+      *out_xy++ = begin_x;
+      *out_xy++ = begin_y;
+    }
+    return (ptrdiff_t)length;
+  }
+
+  const bool steep = TCODFOV_ABS(dy) > TCODFOV_ABS(dx);
+  const int step_x = dx < 0 ? -1 : 1;
+  const int step_y = dy < 0 ? -1 : 1;
+  // Both coordinates are monotone. Check the last point before writing anything.
+  const int64_t room_x = step_x > 0 ? (int64_t)INT_MAX - begin_x : (int64_t)begin_x - INT_MIN;
+  const int64_t room_y = step_y > 0 ? (int64_t)INT_MAX - begin_y : (int64_t)begin_y - INT_MIN;
+  const uint64_t last = (uint64_t)start + (uint64_t)out_n - 1;
+  // Round exact half steps toward the origin, as in TCODFOV_line_step_mt.
+  const int64_t bias = (major - 1) / 2;
+  if (last > (uint64_t)(steep ? room_y : room_x) ||
+      (last * minor + bias) / major > (uint64_t)(steep ? room_x : room_y)) {
+    return TCODFOV_set_error("Bresenham output exceeds the coordinate range.");
+  }
+
+  // Seek directly to start, retaining the remainder for incremental steps.
+  const uint64_t offset = (uint64_t)start * minor + bias;
+  int64_t y = (int64_t)(offset / major);
+  int64_t error = (int64_t)(offset % major);
+  for (int64_t x = start; out_n > 0; ++x, --out_n) {
+    *out_xy++ = (int)(begin_x + step_x * (steep ? y : x));
+    *out_xy++ = (int)(begin_y + step_y * (steep ? x : y));
+    error += minor;
+    if (error >= major) {
+      error -= major;
+      ++y;
+    }
+  }
+  return (ptrdiff_t)length;
+}
+
 /**
  *  \file bresenham_c.c
  *  \brief bresenham line drawing
